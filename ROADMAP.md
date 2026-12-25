@@ -270,8 +270,10 @@ from the FujiNet 2026 year-in-review and FutureVision stock notes (18–19 Dec
       Built: `make coleco ONLINE=1` → `ur-fujinet.rom` with the Adam's online
       code, a stick/keypad name entry and a cart-presence check; the image stays
       below the cart's `$F800` mailbox. Still to do: test on a real FujiNet cart.
-- [ ] **NES** — cart in development (hw#48); lib ✓ (`nes`). Needs a menu path
-      and the lobby UI in the NES tile layer; ROM space is tight (NROM).
+- [~] **NES** — cart in development (hw#48); lib ✓ (`nes`). Built: `make nes
+      ONLINE=1` → `ur-fujinet.nes` with a cursor menu, D-pad name entry, profile +
+      lobby handoff and the online game loop; passes fujinet-lib's romstamp (about
+      16 KB of the 32 KB PRG left). Still to do: test on a real FujiNet NES cart.
 - [ ] **Sega Master System** — cart in development (hw#52); no lib target yet.
       Wait for `fujinet-lib` support. Game Gear: nothing announced.
 - [ ] **MS-DOS ISA card** — new hardware, same `FUJINET.SYS`; our DOS build

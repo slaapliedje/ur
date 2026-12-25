@@ -3,8 +3,8 @@
  * NES / Famicom (Ricoh 2A03 = 6502 / cc65) — Royal Game of Ur.
  *
  * Reuses the portable core (src/common/ur) unchanged; this is the thin platform
- * layer. There is NO FujiNet for the NES, so this is a LOCAL build (hot-seat +
- * vs-AI), like the ColecoVision cartridge.
+ * layer. The plain build is local (hot-seat + vs-AI); `make nes ONLINE=1`
+ * (-DUR_NES_NET) adds online play through the FujiNet NES cartridge.
  *
  * Renderer: a custom CHR-tile board, NOT cc65's conio. We take over the PPU
  * directly (NMI stays OFF; updates happen in forced blank) and draw the shared
@@ -27,6 +27,14 @@
 #include "ur_game.h"        /* shared local-game controller + plat.h interface */
 #include "music.h"          /* the Hurrian Hymn title theme (shared melody) */
 #include "sound.h"
+#ifdef UR_NES_NET
+#include "proto.h"          /* shared wire-protocol codec (cross-platform) */
+#include "fujinet-network.h"
+#include "fujinet-fuji.h"   /* fuji_*_appkey: persistent profile + lobby handoff */
+/* From fujinet-lib's bus/nes/fujinet-nes.h, which the 5.1.1 release zip leaves
+ * out: true if a FujiNet cartridge speaking our protocol is plugged in. */
+extern bool fuji_nes_present(void);
+#endif
 
 #define NO_ROLL 0xFF
 
@@ -235,6 +243,15 @@ static unsigned char wait_pad(void)
     for (;;) { p = read_pad(); if (p) return p; }
 }
 
+/* Menu wait: like wait_pad(), but counts loop passes into g_seed while it waits
+ * (the RNG's entropy). One press = one action. */
+static unsigned char wait_pad_seed(void)
+{
+    unsigned char p;
+    while (read_pad()) g_seed++;
+    for (;;) { p = read_pad(); if (p) return p; g_seed++; }
+}
+
 /* plat.h: wait for one confirm press. */
 void plat_wait(void) { wait_pad(); }
 
@@ -387,6 +404,264 @@ static void title_splash(void)
 }
 #endif
 
+#ifdef UR_NES_NET
+/* ---- online mode (FujiNet NES cartridge, N:TCP, server-authoritative) -------- *
+ * Same wire protocol (src/common/proto), profile AppKey and lobby handoff as the
+ * Atari/Adam builds, so the NES joins the same games. The cart paints its
+ * mailbox at $5000-$57FF and serves the 8 KB RAM at $6000 that holds our BSS.
+ * fuji_nes_present() is checked before every FujiNet call: on a console without
+ * the cart those addresses are open bus and the calls would only time out. */
+#define UR_DEFAULT_HOST "thefnords.com"
+static char     g_host[33] = UR_DEFAULT_HOST;
+static char     g_name[UR_NAME_LEN + 1] = "NES";
+static char     g_net_url[48];
+static uint16_t g_wins = 0;                 /* kept for profile-blob parity */
+static bool     g_loaded = false;
+
+#define UR_CREATOR_ID    0x5552u            /* 'UR' -- same IDs/layout as the Atari */
+#define UR_APP_ID        0x01
+#define UR_KEY_PROFILE   0x00
+#define UR_LOBBY_CREATOR 0x0001u
+#define UR_LOBBY_APP     0x01
+#define UR_LOBBY_APPKEY  0x06
+
+static void build_net_url(void)
+{
+    char *p = g_net_url;
+    p = put_s(p, "N:TCP://");
+    p = put_s(p, g_host);
+    p = put_s(p, ":1234/");
+    *p = 0;
+}
+
+/* Blob: name[UR_NAME_LEN] (NUL-padded) + wins(2) + hostlen(1) + host[]. */
+static bool profile_load(void)
+{
+    uint8_t  buf[MAX_APPKEY_LEN + 2];
+    uint16_t cnt = 0;
+    unsigned char i, n, hl;
+
+    if (!fuji_nes_present()) return false;
+    fuji_set_appkey_details(UR_CREATOR_ID, UR_APP_ID, DEFAULT);
+    if (!fuji_read_appkey(UR_KEY_PROFILE, &cnt, buf) || cnt < UR_NAME_LEN + 2)
+        return false;
+    n = 0;
+    for (i = 0; i < UR_NAME_LEN; i++) {
+        char ch = (char)buf[i];
+        if (ch == 0) break;
+        if ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == ' ')
+            g_name[n++] = ch;
+    }
+    while (n > 0 && g_name[n - 1] == ' ') n--;
+    g_name[n] = 0;
+    g_wins = (uint16_t)(buf[UR_NAME_LEN] | ((uint16_t)buf[UR_NAME_LEN + 1] << 8));
+    if (cnt >= UR_NAME_LEN + 3) {
+        hl = buf[UR_NAME_LEN + 2];
+        if (hl > 0 && hl <= 32 && (uint16_t)(UR_NAME_LEN + 3 + hl) <= cnt) {
+            for (i = 0; i < hl; i++) g_host[i] = (char)buf[UR_NAME_LEN + 3 + i];
+            g_host[hl] = 0;
+        }
+    }
+    return true;
+}
+
+static void profile_save(void)
+{
+    uint8_t buf[UR_NAME_LEN + 3 + 32];
+    unsigned char hl = 0, nl = 0, i;
+    if (!fuji_nes_present()) return;
+    while (g_name[nl] && nl < UR_NAME_LEN) nl++;
+    for (i = 0; i < UR_NAME_LEN; i++) buf[i] = (i < nl) ? (uint8_t)g_name[i] : 0;
+    buf[UR_NAME_LEN]     = (uint8_t)(g_wins & 0xFF);
+    buf[UR_NAME_LEN + 1] = (uint8_t)(g_wins >> 8);
+    while (g_host[hl] && hl < 32) hl++;
+    buf[UR_NAME_LEN + 2] = hl;
+    for (i = 0; i < hl; i++) buf[UR_NAME_LEN + 3 + i] = (uint8_t)g_host[i];
+    fuji_set_appkey_details(UR_CREATOR_ID, UR_APP_ID, DEFAULT);
+    fuji_write_appkey(UR_KEY_PROFILE, (uint16_t)(UR_NAME_LEN + 3 + hl), buf);
+}
+
+/* The FujiNet lobby leaves the chosen server's URL ("tcp://host:1234/") here. */
+static bool lobby_host_from_appkey(void)
+{
+    uint8_t  buf[MAX_APPKEY_LEN + 2];
+    uint16_t cnt = 0;
+    unsigned char i, j, start = 0;
+    bool found = false;
+
+    if (!fuji_nes_present()) return false;
+    fuji_set_appkey_details(UR_LOBBY_CREATOR, UR_LOBBY_APP, DEFAULT);
+    if (!fuji_read_appkey(UR_LOBBY_APPKEY, &cnt, buf) || cnt == 0)
+        return false;
+    for (i = 0; (uint16_t)(i + 2) < cnt; i++)
+        if (buf[i] == ':' && buf[i + 1] == '/' && buf[i + 2] == '/') {
+            start = (unsigned char)(i + 3); found = true; break;
+        }
+    if (!found) return false;
+    j = 0;
+    for (i = start; i < cnt && j < 32; i++) {
+        if (buf[i] == ':' || buf[i] == '/') break;
+        g_host[j++] = (char)buf[i];
+    }
+    if (j == 0) return false;
+    g_host[j] = 0;
+    return true;
+}
+
+/* The font is upper-case only: show a host name folded to capitals. */
+static void put_upper(unsigned char tx, unsigned char ty, const char *s)
+{
+    unsigned int o = (unsigned int)ty * 32 + tx;
+    char c;
+    while ((c = *s++) != 0 && tx++ < 32)
+        scr[o++] = (unsigned char)((c >= 'a' && c <= 'z') ? c - 32 : c);
+}
+
+/* A plain text screen: the title, up to two lines, then wait for a button. */
+static void net_msg(const char *a, const char *b)
+{
+    clear_screen();
+    put_str(8, 3, "ROYAL GAME OF UR");
+    put_str(2, 10, a);
+    if (b) put_upper(2, 12, b);
+    put_str(2, 20, "PRESS A");
+    ppu_blit();
+    wait_pad();
+}
+
+/* No keyboard: dial the name in. Up/Down steps the letter, Left/Right moves
+ * the slot, A or Start saves. */
+static const char k_name_chars[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+#define K_NAME_N ((unsigned char)(sizeof k_name_chars - 1))
+
+static void set_name(void)
+{
+    char tmp[UR_NAME_LEN + 1];
+    unsigned char k = 0, i, ix, pad;
+
+    for (i = 0; i < UR_NAME_LEN; i++) tmp[i] = ' ';
+    for (i = 0; i < UR_NAME_LEN && g_name[i]; i++) tmp[i] = g_name[i];
+    tmp[UR_NAME_LEN] = 0;
+
+    for (;;) {
+        clear_screen();
+        put_str(8, 3, "SET YOUR NAME");
+        put_str(4, 7, "UP DOWN: LETTER");
+        put_str(4, 8, "LEFT RIGHT: MOVE");
+        put_str(4, 9, "A: SAVE");
+        put_str(10, 14, tmp);
+        scr[15 * 32 + 10 + k] = '*';
+        ppu_blit();
+        pad = wait_pad();
+        if (pad & (PAD_A | PAD_START)) break;
+        for (ix = 0; ix < K_NAME_N && k_name_chars[ix] != tmp[k]; ix++) {}
+        if (ix == K_NAME_N) ix = 0;
+        if (pad & PAD_UP)        tmp[k] = k_name_chars[(unsigned char)((ix + 1) % K_NAME_N)];
+        else if (pad & PAD_DOWN) tmp[k] = k_name_chars[(unsigned char)((ix + K_NAME_N - 1) % K_NAME_N)];
+        else if ((pad & PAD_LEFT) && k > 0)                k--;
+        else if ((pad & PAD_RIGHT) && k < UR_NAME_LEN - 1) k++;
+    }
+    i = UR_NAME_LEN;
+    while (i > 0 && tmp[i - 1] == ' ') i--;
+    tmp[i] = 0;
+    if (i) for (k = 0; k <= i; k++) g_name[k] = tmp[k];
+    g_loaded = true;
+    profile_save();
+}
+
+/* Short spin between status polls. */
+static void net_delay(void)
+{
+    volatile uint16_t i;
+    for (i = 0; i < 2000u; i++) {}
+}
+
+/* Wait for the next STATE snapshot. 1 = got one, 0 = disconnected/error. */
+static int8_t read_state(ur_snapshot *snap)
+{
+    uint8_t  buf[UR_STATE_MSG_LEN];
+    uint16_t bw;
+    uint8_t  conn, err;
+    int16_t  n;
+
+    for (;;) {
+        if (network_status(g_net_url, &bw, &conn, &err) != FN_ERR_OK) return 0;
+        if (bw >= UR_STATE_MSG_LEN) break;
+        if (conn == 0) return 0;
+        net_delay();
+    }
+    n = network_read(g_net_url, buf, UR_STATE_MSG_LEN);
+    if (n < (int16_t)UR_STATE_MSG_LEN) return 0;
+    return ur_proto_decode_state(buf, (uint8_t)n, snap) ? 1 : 0;
+}
+
+/* The board plus which side we are, in place of the title row. */
+static void online_board(unsigned char roll, const char *msg, unsigned char seat)
+{
+    unsigned char i;
+    build_board(roll, msg);
+    for (i = 0; i < 32; i++) scr[2 * 32 + i] = 0x20;
+    put_str(6, 2, seat ? "ONLINE - YOU: DARK" : "ONLINE - YOU: LIGHT");
+    ppu_blit();
+}
+
+static void online_game(void)
+{
+    ur_snapshot snap;
+    uint8_t cmd[2 + UR_NAME_LEN + 2];
+    int8_t picked;
+
+    if (!fuji_nes_present()) { net_msg("NO FUJINET CARTRIDGE FOUND.", (const char *)0); return; }
+    if (network_init() != FN_ERR_OK) { net_msg("FUJINET NOT READY.", (const char *)0); return; }
+    if (!g_loaded) { profile_load(); g_loaded = true; }
+    lobby_host_from_appkey();
+    build_net_url();
+
+    if (network_open(g_net_url, OPEN_MODE_RW, 0) != FN_ERR_OK) {
+        net_msg("CAN NOT REACH THE SERVER:", g_host);
+        return;
+    }
+    network_write(g_net_url, cmd, ur_proto_join(cmd, g_name));
+
+    clear_screen();
+    put_str(8, 3, "ROYAL GAME OF UR");
+    put_str(2, 10, "CONNECTED TO");
+    put_upper(2, 11, g_host);
+    put_str(2, 14, "WAITING FOR AN OPPONENT...");
+    put_str(2, 15, "(COMPUTER JOINS AFTER 60S)");
+    ppu_blit();
+
+    if (!read_state(&snap)) { net_msg("DISCONNECTED.", (const char *)0); network_close(g_net_url); return; }
+
+    for (;;) {
+        ur_g = snap.state;
+        if (snap.flags & UR_FLAG_CAPTURED)     sfx_capture();
+        else if (snap.flags & UR_FLAG_SCORED)  sfx_score();
+        else if (snap.flags & UR_FLAG_ROSETTE) sfx_rosette();
+        if (snap.phase == UR_PHASE_OVER) {
+            if (snap.winner == (int8_t)snap.seat) sfx_win();
+            online_board(NO_ROLL, snap.winner == (int8_t)snap.seat ? "YOU WIN! PRESS A" : "YOU LOSE. PRESS A", snap.seat);
+            wait_pad();
+            break;
+        }
+        if (snap.state.turn != snap.seat) {
+            online_board(snap.phase == UR_PHASE_MOVE ? snap.roll : NO_ROLL, "OPPONENTS TURN...", snap.seat);
+        } else if (snap.phase == UR_PHASE_ROLL) {
+            online_board(NO_ROLL, "YOUR TURN - A TO ROLL", snap.seat);
+            wait_pad();
+            sfx_roll();
+            network_write(g_net_url, cmd, ur_proto_roll(cmd));
+        } else {
+            online_board(snap.roll, (const char *)0, snap.seat);
+            picked = plat_choose_move(snap.seat, snap.roll);
+            if (picked >= 0) network_write(g_net_url, cmd, ur_proto_move(cmd, (unsigned char)picked));
+        }
+        if (!read_state(&snap)) { net_msg("DISCONNECTED.", (const char *)0); break; }
+    }
+    network_close(g_net_url);
+}
+#endif /* UR_NES_NET */
+
 int main(void)
 {
     unsigned char pad;
@@ -399,6 +674,34 @@ int main(void)
     title_splash();                /* the picture + hymn, once at boot */
 #endif
 
+#ifdef UR_NES_NET
+    {
+        static const char *const opt[4] = { "TWO PLAYERS", "VS COMPUTER", "ONLINE", "SET NAME" };
+        unsigned char sel = 0, i;
+        for (;;) {
+            clear_screen();
+            put_str(8, 3, "ROYAL GAME OF UR");
+            put_str(9, 5, "NES + FUJINET");
+            for (i = 0; i < 4; i++) {
+                put_str(7, (unsigned char)(9 + i * 2), (i == sel) ? "*" : " ");
+                put_str(9, (unsigned char)(9 + i * 2), opt[i]);
+            }
+            put_str(6, 18, "NAME:");
+            put_str(12, 18, g_name);
+            put_str(6, 21, "UP DOWN + A");
+            put_str(4, 26, "RULES: DR FINKEL");
+            ppu_blit();
+            play_hymn();
+            pad = wait_pad_seed();
+            if (pad & PAD_UP)   { sel = (unsigned char)((sel + 3) & 3); continue; }
+            if (pad & PAD_DOWN) { sel = (unsigned char)((sel + 1) & 3); continue; }
+            if (!(pad & (PAD_A | PAD_START))) continue;
+            if (sel < 2)       show_win(ur_run_game(sel), sel != 0);
+            else if (sel == 2) online_game();
+            else               set_name();
+        }
+    }
+#else
     for (;;) {
         clear_screen();
         put_str(8, 3, "ROYAL GAME OF UR");
@@ -411,10 +714,10 @@ int main(void)
         ppu_blit();
 
         play_hymn();                       /* the Hurrian Hymn (once, skippable) */
-        while (!read_pad()) g_seed++;      /* entropy from wait time -> plat_seed() */
-        pad = wait_pad();
+        pad = wait_pad_seed();             /* entropy from wait time -> plat_seed() */
         if (pad & (PAD_A | PAD_B))         /* A = two players, B = vs computer */
             show_win(ur_run_game((pad & PAD_B) ? 1 : 0), (pad & PAD_B) != 0);
     }
+#endif
     return 0;
 }

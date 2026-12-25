@@ -20,11 +20,12 @@ free — same Z80 / TMS9928A / SN76489 core, controller (keypad + FIRE) input; `
 coleco ONLINE=1` adds FujiNet for the FujiNet ColecoVision cartridge. See [`src/adam/CLAUDE.md`](src/adam/CLAUDE.md).
 
 …and a family of **console / handheld ports** that reuse the shared core and the
-horizontal *Standard-of-Ur* look, all **local-only** (these machines have no FujiNet,
-so no online): **Sega Master System** (`make sms`) and its **Game Gear** sibling
-(`make gamegear`), a dual-mode **Game Boy / Game Boy Color** cart (`make gb`), the
-**Atari 5200** (`make a5200`), and the **NES / Famicom** (`make nes`). See each
-`src/<platform>/CLAUDE.md` and [`ROADMAP.md`](ROADMAP.md).
+horizontal *Standard-of-Ur* look, local play by default: **Sega Master System**
+(`make sms`) and its **Game Gear** sibling (`make gamegear`), a dual-mode **Game Boy
+/ Game Boy Color** cart (`make gb`), the **Atari 5200** (`make a5200`), and the **NES
+/ Famicom** (`make nes`). The 5200 and NES also build with `ONLINE=1` for their
+FujiNet cartridges (both in development, untested on hardware); the others have no
+FujiNet. See each `src/<platform>/CLAUDE.md` and [`ROADMAP.md`](ROADMAP.md).
 
 …and now the **16-bit / 68000 era**: the **Atari ST family** (`make st`, built with
 `m68k-atari-mint-gcc`, run in Hatari; STe/TT/Falcon variants via `STE=1`/`TT=1`/
@@ -190,7 +191,7 @@ src/
   adam/CLAUDE.md     ← Coleco Adam platform layer (2nd target, Z80 / z88dk)
   c64/CLAUDE.md      ← Commodore 64 platform layer (3rd target, 6502)
   apple2/CLAUDE.md   ← Apple II platform layer (4th target, 6502)
-  nes/CLAUDE.md      ← NES / Famicom platform layer (6502 / cc65, local-only, no FujiNet)
+  nes/CLAUDE.md      ← NES / Famicom platform layer (6502 / cc65; ONLINE=1 = FujiNet cart)
   genesis/CLAUDE.md  ← Sega Mega Drive / Genesis layer (68000 / SGDK, local-only, no FujiNet)
   amiga/CLAUDE.md    ← Commodore Amiga layer (68000 / amiga-gcc, OCS + Paula, local-only)
   dos/CLAUDE.md      ← MS-DOS / IBM PC layer (x86 real mode / Open Watcom, VGA + speaker)

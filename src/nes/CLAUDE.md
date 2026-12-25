@@ -19,8 +19,9 @@
 > appear, the turn passes, the AI replies), and audio (the hymn + per-event sfx,
 > confirmed by recording with `-wavwrite`).
 >
-> **There is NO FujiNet for the NES** (it isn't in fujinet-lib's target list), so
-> this is a **local-only** build, like the ColecoVision cartridge — no online path.
+> **Online:** `make nes ONLINE=1` → `build/nes/ur-fujinet.nes` for the **FujiNet NES
+> cartridge** (in development, Dec 2026). See **FujiNet online** below. The plain
+> `ur.nes` stays local-only.
 >
 > **Polish left (optional):** the token discs are a touch muddy at NES res — a
 > palette tweak could sharpen Light-vs-Dark contrast.
@@ -43,8 +44,8 @@ Implements the platform layer for the **NES / Famicom**.
 - **RAM:** 2 KB internal. cc65's `nes.cfg` also uses **8 KB cartridge PRG-RAM at
   `$6000`** for `DATA`/`BSS`/heap, so an emulator that maps NROM PRG-RAM is required
   (MAME/Mesen/FCEUX all do).
-- **Cartridge:** this build is **mapper 0 (NROM)** — 16 KB PRG + 8 KB CHR, the iNES
-  layout cc65 emits.
+- **Cartridge:** **mapper 0 (NROM)** — 32 KB PRG + 8 KB CHR, the iNES layout cc65
+  emits.
 - **No keyboard.** Input is the standard controller, read by strobing `$4016` (write
   1 then 0) and reading 8 bits: A, B, Select, Start, Up, Down, Left, Right.
 
@@ -93,10 +94,42 @@ the PackBits nametable + attribute table into VRAM and sets PPUCTRL bit 4; the
 next `ppu_blit()` writes PPUCTRL = 0 and the board palette, so nothing else
 changes. About 500 bytes of PRG.
 
+## FujiNet online (`make nes ONLINE=1` → `build/nes/ur-fujinet.nes`)
+
+`-DUR_NES_NET` adds the Atari/Adam online code to the NES layer: the same `N:TCP`
+protocol, profile AppKey (same blob as the Atari) and lobby handoff.
+
+- **Library:** fujinet-lib **5.1.1** `nes` target (first release with it; the other
+  ports stay on `FNLIB_VERSION`). Its zip leaves out `fujinet-nes.h`, so `main.c`
+  declares `fuji_nes_present()` itself. On cc65 2.18 it also needs
+  `src/atari/csp_compat.s` + `ldptr_compat.s` (`CSP_COMPAT`, auto-detected).
+- **The cart's contract:** it paints its mailbox at `$5000-$57FF` (reply `$5000`,
+  status/magic `$5400`, write-only hotspot pages `$5500-$57FF`) and serves the 8 KB
+  RAM at `$6000` where our `DATA`/`BSS` live. The vendored
+  `src/nes/nes-fujinet.cfg` keeps `$FFF0-$FFF9` free, and `tools/nes-romstamp.py`
+  (both verbatim from fujinet-lib) writes the "FUJI" claim there and rejects
+  read-modify-write instructions aimed at the hotspot pages. The build passes it.
+- **Presence:** `fuji_nes_present()` (mailbox magic "FN" + protocol version; open
+  bus on a console without the cart) is checked before every FujiNet call, so a
+  plain console says "NO FUJINET CARTRIDGE FOUND." at once.
+- **Menu:** a `*` cursor over Two players / Vs computer / Online / Set name (Up/Down +
+  A or Start). **Name entry:** Up/Down steps the letter, Left/Right moves, A saves
+  (the font has no `^`, so `*` marks the slot). No server-host entry: it uses the
+  saved, lobby-chosen or default host. The font is upper-case only, so host names
+  are shown in capitals.
+- **Online board:** the title row shows "ONLINE - YOU: LIGHT/DARK".
+- **Tested** in MAME without a FujiNet: menu, name entry + save, the no-cart
+  message, a vs-computer game. **Not tested online.**
+- **Menu input fix (both builds):** the menu used to wait for one press for RNG
+  entropy and then `wait_pad()` for another, so every menu choice took two presses.
+  `wait_pad_seed()` now gathers the entropy while waiting for a single press.
+- **MAME driving tip:** NES fields are `P1 A`, `P1 B`, `P1 Up`… in `:ctrl1:joypad`;
+  press **B** to skip the title (B does nothing on the menu, while A/Start picks).
+
 ## Build & run
 
 - **Build:** `make nes` (`makefiles/nes.mk`) → `cl65 -t nes -O` →
-  `build/nes/ur.nes` (iNES NROM: 16 KB PRG + 8 KB CHR).
+  `build/nes/ur.nes` (iNES NROM: 32 KB PRG + 8 KB CHR).
 - **Run:** `mame nes -cart build/nes/ur.nes -window -skip_gameinfo` (also Mesen /
   FCEUX / real hardware via a flash cart). MAME shows a one-time "known problems"
   warning — press a key to dismiss it.
@@ -118,4 +151,5 @@ changes. About 500 bytes of PRG.
    win with music + sfx.
 2. Optional: partial in-vblank VRAM updates to avoid the brief forced-blank blip on
    each redraw.
-4. No networking — the NES has no FujiNet; keep it local-only.
+4. Online is built but untested on hardware: try `ur-fujinet.nes` on a real FujiNet
+   NES cartridge when one is available.
