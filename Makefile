@@ -12,6 +12,7 @@ include makefiles/common.mk
 include makefiles/atari.mk
 include makefiles/a5200.mk
 include makefiles/adam.mk
+include makefiles/msx.mk
 include makefiles/sms.mk
 include makefiles/gb.mk
 include makefiles/nes.mk

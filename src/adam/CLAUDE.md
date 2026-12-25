@@ -1,4 +1,4 @@
-# src/adam — Coleco Adam platform layer (+ ColecoVision)
+# src/adam — Coleco Adam platform layer (+ ColecoVision, + MSX)
 
 > **Status: playable — local + online, carved horizontal Standard-of-Ur board + sound.**
 > `src/adam/main.c` reuses the shared core and renders a **carved Graphics-II
@@ -21,6 +21,17 @@
 > (z88dk `joystick()`/`coleco_joypad`: keypad digits pick menu/move numbers, FIRE
 > rolls). Local play; fits the CV's **1 KB RAM**. `make coleco ONLINE=1` adds
 > FujiNet for the FujiNet ColecoVision cartridge. See **ColecoVision** below.
+>
+> **And for the MSX1** (`make msx`, `-DUR_MSX`): the same `main.c` with AY sound
+> from `src/msx/sound.c` and MSX keyboard/joystick input. Machine checks in
+> `main.c`: `UR_ADAM` (neither flag), `UR_COLECO`, `UR_MSX`; `UR_NET` = online
+> compiled in. See [`src/msx/CLAUDE.md`](../msx/CLAUDE.md).
+>
+> **Title splash timing:** it pauses ~1 s (`adam_music_note(MUSIC_REST, 4)`)
+> before the hymn becomes skippable. It used to call `settle()` three times,
+> which kept it deaf to input for ~25 s: `settle()` takes several seconds a call
+> under sccz80, far more than its 0.4 s comment says. `settle()` is still the
+> Adam's keyboard debounce; that may be worth re-measuring on the Adam.
 
 ## Title splash (`-DUR_TMS_TITLE`, Adam + ColecoVision)
 

@@ -19,6 +19,10 @@ FujiNet**.
 free — same Z80 / TMS9928A / SN76489 core, controller (keypad + FIRE) input; `make
 coleco ONLINE=1` adds FujiNet for the FujiNet ColecoVision cartridge. See [`src/adam/CLAUDE.md`](src/adam/CLAUDE.md).
 
+…and an **MSX1** cartridge (`make msx`) built from the same Adam layer (`-DUR_MSX`:
+TMS9918A board + title, AY-3-8910 sound in `src/msx/`, keyboard + joystick input);
+`make msx ONLINE=1` adds FujiNet over MSX-UNAPI. See [`src/msx/CLAUDE.md`](src/msx/CLAUDE.md).
+
 …and a family of **console / handheld ports** that reuse the shared core and the
 horizontal *Standard-of-Ur* look, local play by default: **Sega Master System**
 (`make sms`) and its **Game Gear** sibling (`make gamegear`), a dual-mode **Game Boy
@@ -191,6 +195,7 @@ src/
   adam/CLAUDE.md     ← Coleco Adam platform layer (2nd target, Z80 / z88dk)
   c64/CLAUDE.md      ← Commodore 64 platform layer (3rd target, 6502)
   apple2/CLAUDE.md   ← Apple II platform layer (4th target, 6502)
+  msx/CLAUDE.md      ← MSX1 bits (AY sound; shares src/adam/main.c via -DUR_MSX)
   nes/CLAUDE.md      ← NES / Famicom platform layer (6502 / cc65; ONLINE=1 = FujiNet cart)
   genesis/CLAUDE.md  ← Sega Mega Drive / Genesis layer (68000 / SGDK, local-only, no FujiNet)
   amiga/CLAUDE.md    ← Commodore Amiga layer (68000 / amiga-gcc, OCS + Paula, local-only)

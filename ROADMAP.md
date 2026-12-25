@@ -284,9 +284,11 @@ from the FujiNet 2026 year-in-review and FutureVision stock notes (18–19 Dec
 - [ ] **Tandy CoCo 1/2/3 + Dragon 32/64** — FujiNet **in stock**; lib ✓
       (`coco`). 6809, so a new CPU family and toolchain (CMOC). Top pick: the
       only shipping FujiNet platform we lack.
-- [ ] **MSX** — prototype Fujiversal board; lib ✓ (`msx`). Z80 + TMS9918 +
-      AY-3-8910: z88dk, and the board/title code can come from the Adam layer.
-      Cheapest new port.
+- [~] **MSX** — prototype Fujiversal board; lib ✓ (`msx`). Built: `make msx`
+      → `ur.rom` (32 KB MSX1 cartridge: the Adam layer with `-DUR_MSX`, AY-3-8910
+      sound, keyboard + joystick), local play verified in MAME (`hb75p`);
+      `make msx ONLINE=1` → `ur-fujinet.rom` over MSX-UNAPI. Still to do: test
+      online on a FujiNet MSX. See [`src/msx/CLAUDE.md`](src/msx/CLAUDE.md).
 - [ ] **ZX Spectrum** — early bring-up (hw#85); lib ✓ (`zxspectrum`). Z80/z88dk;
       attribute-clash graphics.
 - [ ] **Atari Lynx** — "complete, limited support"; lib ✓ (`lynx`). 65C02/cc65,

@@ -21,9 +21,15 @@
 #include "proto.h"          /* shared wire-protocol codec (cross-platform) */
 #include "sound.h"          /* SN76489 sound effects                              */
 #include "music.h"          /* the Hurrian Hymn title theme (shared melody)       */
-/* Online play: always on the Adam (FujiNet on AdamNet); on the ColecoVision only in
- * the ONLINE=1 build (-DUR_COLECO_NET), which talks to the FujiNet cartridge. */
-#if !defined(UR_COLECO) || defined(UR_COLECO_NET)
+/* Three machines share this layer: the Adam (neither flag), the ColecoVision
+ * (-DUR_COLECO) and the MSX1 (-DUR_MSX, src/msx/). Online play: always on the
+ * Adam (FujiNet on AdamNet); on the ColecoVision and MSX only in their ONLINE=1
+ * builds (-DUR_COLECO_NET: the FujiNet cartridge; -DUR_MSX_NET: FujiNet MSX
+ * through MSX-UNAPI). */
+#if !defined(UR_COLECO) && !defined(UR_MSX)
+#define UR_ADAM 1
+#endif
+#if defined(UR_ADAM) || defined(UR_COLECO_NET) || defined(UR_MSX_NET)
 #define UR_NET 1
 #endif
 #ifdef UR_NET
@@ -34,6 +40,11 @@
 /* From fujinet-lib's bus/coleco/fujinet-coleco.h, which the 5.1.1 release zip
  * leaves out: true if a FujiNet cartridge speaking our protocol is plugged in. */
 extern bool fuji_coleco_present(void);
+#endif
+#ifdef UR_MSX_NET
+/* fujinet-lib's MSX-UNAPI discovery: the slot of the FujiNet implementation,
+ * or 0xFF when none is installed (slot 0 is valid). */
+extern uint8_t fuji_unapi_slot(void);
 #endif
 
 #define LIGHT_CH 'O'        /* Light pieces */
@@ -74,7 +85,30 @@ extern bool fuji_coleco_present(void);
  */
 #include <games.h>
 #define CV_FIRE (MOVE_FIRE | MOVE_FIRE2)   /* 0x10 | 0x20 */
-#ifndef UR_COLECO
+/* The controller read. Adam/ColecoVision: joystick(3) = player-1 keypad (high
+ * byte) + stick (low byte). MSX: joystick(2) = joystick port 1, stick + triggers
+ * only (high byte 0); its keyboard (cursor keys, digits, SPACE, RETURN) comes
+ * through the BIOS key buffer instead -- see kbd_poll() below. */
+#ifdef UR_MSX
+#define PAD_READ() ((unsigned int)joystick(2))
+#else
+#define PAD_READ() joystick(3)
+#endif
+#ifdef UR_MSX
+#include <conio.h>          /* getk(): non-blocking BIOS key read (CHSNS/CHGET) */
+/* The MSX BIOS keeps a key buffer, so a press is never lost or repeated: no
+ * background read to start and no settle() debounce. */
+#define eos_start_read_keyboard() ((void)0)
+#define kbd_poll() ((unsigned char)getk())
+#define KBD_SETTLE() ((void)0)
+#define K_UP    30          /* MSX cursor-key codes */
+#define K_DOWN  31
+#define K_LEFT  29
+#define K_RIGHT 28
+#else
+#define KBD_SETTLE() settle()
+#endif
+#ifdef UR_ADAM
 #include <arch/z80.h>       /* AsmCall + Z80_registers: raw-flag non-blocking kbd poll */
 extern unsigned char eos_read_keyboard(void);       /* blocking read (text entry)      */
 extern unsigned char eos_start_read_keyboard(void); /* kick off a background read      */
@@ -111,14 +145,31 @@ static unsigned char get_key(void)
 {
     unsigned int r;
     unsigned char kp;
-    do { r = joystick(3); g_seed += 0x9E37u; }     /* wait for release  */
+    do { r = PAD_READ(); g_seed += 0x9E37u; }     /* wait for release  */
     while ((r >> 8) || (r & CV_FIRE));
     for (;;) {                                          /* wait for a press  */
-        r = joystick(3);
+        r = PAD_READ();
         g_seed += 0x9E37u;
         kp = (unsigned char)(r >> 8);
         if (kp >= '1' && kp <= '9') { g_seed = (uint16_t)(g_seed * 31u + kp); return kp; }
         if (r & CV_FIRE)            { g_seed = (uint16_t)(g_seed * 31u + 1);  return '\r'; }
+    }
+}
+#elif defined(UR_MSX)
+/* MSX: the keyboard (digits, SPACE/RETURN = confirm) or joystick port 1 FIRE.
+ * The BIOS buffers keys, so one press = one key. */
+static unsigned char get_key(void)
+{
+    unsigned int r;
+    unsigned char k;
+    do { r = PAD_READ(); g_seed += 0x9E37u; } while (r & CV_FIRE);   /* release */
+    for (;;) {
+        g_seed += 0x9E37u;
+        k = kbd_poll();
+        if (k == 13 || k == ' ') { g_seed = (uint16_t)(g_seed * 31u + 1); return '\r'; }
+        if (k > ' ' && k < 0x7F) { g_seed = (uint16_t)(g_seed * 31u + k); return k; }
+        r = PAD_READ();
+        if (r & CV_FIRE)         { g_seed = (uint16_t)(g_seed * 31u + 1); return '\r'; }
     }
 }
 #else
@@ -144,13 +195,13 @@ static unsigned char get_key(void)
     unsigned char kp, k;
 
     /* Debounce: wait for any held controller button to release (one tap = one key). */
-    do { r = joystick(3); g_seed += 0x9E37u; }
+    do { r = PAD_READ(); g_seed += 0x9E37u; }
     while ((r >> 8) || (r & CV_FIRE));
 
     eos_start_read_keyboard();                       /* begin a background keyboard read */
     for (;;) {
         /* Controller — snappy hardware read (same path as the ColecoVision). */
-        r = joystick(3);
+        r = PAD_READ();
         g_seed += 0x9E37u;
         kp = (unsigned char)(r >> 8);
         if (kp >= '1' && kp <= '9') { g_seed = (uint16_t)(g_seed * 31u + kp); return kp; }
@@ -183,7 +234,7 @@ static void play_hymn(void)
     eos_start_read_keyboard();         /* begin a background keyboard read (skip) */
 #endif
     for (i = 0; i < ur_hymn_len; i++) {
-        r = joystick(3);
+        r = PAD_READ();
         if ((r >> 8) || (r & CV_FIRE)) break;        /* controller skip */
 #ifndef UR_COLECO
         if (kbd_poll() >= 0x20) break;               /* keyboard skip (Adam) */
@@ -213,7 +264,11 @@ uint8_t plat_pick_level(void)
     gotoxy(TX,4); cputs("1) Easy");
     gotoxy(TX,5); cputs("2) Normal");
     gotoxy(TX,6); cputs("3) Hard");
+#ifdef UR_MSX
+    gotoxy(TX,8); cputs("Keys 1-3");
+#else
     gotoxy(TX,8); cputs("Keypad 1-3");
+#endif
     for (;;) {
         k = get_key();
         if (k >= '1' && k <= '3') return (unsigned char)(k - '1');
@@ -374,7 +429,7 @@ void plat_draw(unsigned char roll, const char *msg)
  * when a move would capture; a gold ">" cursor walks the list; and the DESTINATION
  * square is highlighted on the board. Input is BOTH the keypad (a digit picks a
  * move directly) AND the joystick (LEFT/UP = prev, RIGHT/DOWN = next, FIRE =
- * confirm) — read from the same joystick(3) word on the Adam and the ColecoVision
+ * confirm) — read from the same PAD_READ() word on the Adam and the ColecoVision
  * (the Adam additionally accepts its keyboard digits). */
 
 /* Is an opponent piece sitting on `pos`? (drives the "CAP" move marker) */
@@ -424,7 +479,7 @@ static void choice_show(unsigned char player, const unsigned char *srcs,
 static unsigned char g_held = 0;
 static unsigned char choose_poll(void)
 {
-    unsigned int  r  = joystick(3);
+    unsigned int  r  = PAD_READ();
     unsigned char kp = (unsigned char)(r >> 8);
     unsigned char lo = (unsigned char)(r & 0xFF);
 #ifndef UR_COLECO
@@ -442,8 +497,13 @@ static unsigned char choose_poll(void)
     if (lo & (MOVE_LEFT | MOVE_UP))    { g_held = 1; return 'P'; }
     if (lo & (MOVE_RIGHT | MOVE_DOWN)) { g_held = 1; return 'N'; }
 #ifndef UR_COLECO
-    k = kbd_poll();                              /* Adam: keyboard digits too */
-    if (k >= '1' && k <= '9') { g_seed = (uint16_t)(g_seed * 31u + k); settle(); return k; }
+    k = kbd_poll();                              /* Adam/MSX: keyboard digits too */
+    if (k >= '1' && k <= '9') { g_seed = (uint16_t)(g_seed * 31u + k); KBD_SETTLE(); return k; }
+#ifdef UR_MSX
+    if (k == 13 || k == ' ')       return '\r';
+    if (k == K_UP || k == K_LEFT)  return 'P';
+    if (k == K_DOWN || k == K_RIGHT) return 'N';
+#endif
 #endif
     return 0;
 }
@@ -475,10 +535,14 @@ int8_t plat_choose_move(unsigned char player, unsigned char roll)
     g_hi = 0xFF;                                 /* board freshly drawn: no highlight yet */
     sel  = 0;
     choice_show(player, srcs, nsrc, sel, roll);
+#ifdef UR_MSX
+    textcolor(COL_TITLE); gotoxy(TX,23); cputs("Arrows+SPACE or 1-N ");
+#else
     textcolor(COL_TITLE); gotoxy(TX,23); cputs("Stick+FIRE or 1-N   ");
+#endif
 
     /* Drain input still held from the roll confirm (don't take it as move 1). */
-    do { hold = joystick(3); }
+    do { hold = PAD_READ(); }
     while ((hold >> 8) || (hold & (MOVE_LEFT | MOVE_RIGHT | MOVE_UP | MOVE_DOWN | CV_FIRE)));
     g_held = 0;
 #ifndef UR_COLECO
@@ -519,8 +583,10 @@ int8_t plat_choose_move(unsigned char player, unsigned char roll)
  */
 #define UR_DEFAULT_HOST "thefnords.com"
 static char     g_host[33] = UR_DEFAULT_HOST;        /* server host (configurable) */
-#ifdef UR_COLECO
+#if defined(UR_COLECO)
 static char     g_name[UR_NAME_LEN + 1] = "COLECO";  /* player name for JOIN       */
+#elif defined(UR_MSX)
+static char     g_name[UR_NAME_LEN + 1] = "MSX";     /* player name for JOIN       */
 #else
 static char     g_name[UR_NAME_LEN + 1] = "ADAM";    /* player name for JOIN       */
 #endif
@@ -542,8 +608,10 @@ static bool     g_loaded = false;                    /* profile pulled from appk
  * once through its mailbox magic; without this check every call to a missing
  * cart would spin until its timeout. The Adam has no cheap check (network_init
  * fails gracefully on its own). */
-#ifdef UR_COLECO
+#if defined(UR_COLECO)
 #define NET_CHECK(fail) do { if (!fuji_coleco_present()) fail; } while (0)
+#elif defined(UR_MSX)
+#define NET_CHECK(fail) do { if (fuji_unapi_slot() == 0xFF) fail; } while (0)
 #else
 #define NET_CHECK(fail) do { } while (0)
 #endif
@@ -659,12 +727,21 @@ static bool lobby_host_from_appkey(void)
 #ifndef UR_COLECO
 /* Blocking key read for text entry: unlike get_key() it does NOT filter to
  * printable, so it also returns RETURN (0x0D) and DELETE. Same settle debounce. */
+#ifdef UR_MSX
+static unsigned char get_raw_key(void)
+{
+    unsigned char k;
+    while ((k = kbd_poll()) == 0) { }
+    return k;
+}
+#else
 static unsigned char get_raw_key(void)
 {
     unsigned char k = eos_read_keyboard();
     settle();
     return k;
 }
+#endif
 
 /* Edit a string (A-Z/0-9/space for names; host chars for hosts), RETURN ends,
  * DELETE/backspace erases. Upper-cases names. */
@@ -765,7 +842,7 @@ static void set_name(void)
         for (i = 0; i < UR_NAME_LEN; i++) cputc(i == k ? '^' : ' ');
 
         for (;;) {                                  /* wait for one fresh push */
-            r  = joystick(3);
+            r  = PAD_READ();
             kp = (unsigned char)(r >> 8);
             lo = (unsigned char)(r & 0xFF);
             if (held) {
@@ -834,9 +911,15 @@ static void online_game(void)
     textcolor(COL_TITLE); gotoxy(TX,0); cputs("The Royal Game of Ur");
     textcolor(COL_LABEL);
 
-#ifdef UR_COLECO
+#if defined(UR_COLECO)
     if (!fuji_coleco_present()) {
         gotoxy(TX,3); cputs("No FujiNet cartridge found.");
+        gotoxy(TX,5); cputs("Key...");
+        get_key(); return;
+    }
+#elif defined(UR_MSX)
+    if (fuji_unapi_slot() == 0xFF) {
+        gotoxy(TX,3); cputs("No FujiNet found.");
         gotoxy(TX,5); cputs("Key...");
         get_key(); return;
     }
@@ -931,12 +1014,16 @@ static void title_splash(void)
     bordercolor(BLACK);
     unpack_vram(title_pat, TITLE_PAT_LEN, 0x0000);   /* pattern generator */
     unpack_vram(title_col, TITLE_COL_LEN, 0x2000);   /* colour table      */
-    settle(); settle();                               /* always seen a moment */
+    /* Always seen a moment (~1 s), timed with the music delay: settle() is far
+     * longer than its comment says (several seconds a call under sccz80), and
+     * three of them kept the splash deaf to input for ~25 s. */
+    adam_music_note(MUSIC_REST, 4);
 #ifndef UR_COLECO
-    /* Drain a key EOS may still hold from boot: it would skip the hymn (and
-     * the splash with it) the instant play_hymn polls the keyboard. */
+    /* Drain a key the keyboard may still hold from boot (EOS on the Adam, the
+     * BIOS buffer on the MSX): it would skip the hymn, and the splash with it,
+     * the instant play_hymn polls the keyboard. */
     eos_start_read_keyboard();
-    settle();
+    adam_music_note(MUSIC_REST, 1);
     (void)kbd_poll();
 #endif
     play_hymn();                                      /* once; skippable   */
@@ -994,6 +1081,21 @@ int main(void)
         gotoxy(TX,10); cputs("Keypad 1-4 picks; FIRE rolls.");
         textcolor(COL_LABEL); gotoxy(TX,11); cprintf("name:%s", g_name);
         textcolor(COL_TITLE); gotoxy(TX,13); cputs("Select (1-4):");
+#elif defined(UR_MSX) && defined(UR_NET)
+        gotoxy(TX,2);  cputs("MSX + FujiNet");
+        gotoxy(TX,5);  cputs("1) Two players");
+        gotoxy(TX,6);  cputs("2) One player vs computer");
+        gotoxy(TX,7);  cputs("3) Online (FujiNet)");
+        gotoxy(TX,8);  cputs("4) Set name");
+        gotoxy(TX,9);  cputs("5) Set server");
+        textcolor(COL_LABEL); gotoxy(TX,11); cprintf("name:%s host:%s", g_name, g_host);
+        textcolor(COL_TITLE); gotoxy(TX,13); cputs("Select (1-5):");
+#elif defined(UR_MSX)
+        gotoxy(TX,2);  cputs("MSX");
+        gotoxy(TX,5);  cputs("1) Two players");
+        gotoxy(TX,6);  cputs("2) One player vs computer");
+        gotoxy(TX,8);  cputs("Keys 1/2; SPACE or FIRE rolls.");
+        textcolor(COL_TITLE); gotoxy(TX,13); cputs("Select (1-2):");
 #elif defined(UR_COLECO)
         gotoxy(TX,2);  cputs("ColecoVision");
         gotoxy(TX,5);  cputs("1) Two players");
