@@ -21,9 +21,19 @@
 #include "proto.h"          /* shared wire-protocol codec (cross-platform) */
 #include "sound.h"          /* SN76489 sound effects                              */
 #include "music.h"          /* the Hurrian Hymn title theme (shared melody)       */
-#ifndef UR_COLECO           /* ColecoVision: no AdamNet/EOS/FujiNet (cartridge)   */
+/* Online play: always on the Adam (FujiNet on AdamNet); on the ColecoVision only in
+ * the ONLINE=1 build (-DUR_COLECO_NET), which talks to the FujiNet cartridge. */
+#if !defined(UR_COLECO) || defined(UR_COLECO_NET)
+#define UR_NET 1
+#endif
+#ifdef UR_NET
 #include "fujinet-network.h"/* FujiNet N: device: network_init/open/read/write/... */
 #include "fujinet-fuji.h"   /* fuji_*_appkey: persistent profile + lobby handoff   */
+#endif
+#ifdef UR_COLECO_NET
+/* From fujinet-lib's bus/coleco/fujinet-coleco.h, which the 5.1.1 release zip
+ * leaves out: true if a FujiNet cartridge speaking our protocol is plugged in. */
+extern bool fuji_coleco_present(void);
 #endif
 
 #define LIGHT_CH 'O'        /* Light pieces */
@@ -499,7 +509,7 @@ int8_t plat_choose_move(unsigned char player, unsigned char roll)
 
 /* The turn loop now lives in the shared controller (src/common/ur_game.c). */
 
-#ifndef UR_COLECO   /* ---- networking is Adam-only (the ColecoVision has none) -- */
+#ifdef UR_NET   /* ---- networking: the Adam, and the ColecoVision ONLINE=1 build ---- */
 /* ---- online mode (FujiNet N:TCP, server-authoritative, cross-platform) ------
  *
  * Speaks the SAME wire protocol (src/common/proto) as the Atari build, so the
@@ -509,7 +519,11 @@ int8_t plat_choose_move(unsigned char player, unsigned char roll)
  */
 #define UR_DEFAULT_HOST "thefnords.com"
 static char     g_host[33] = UR_DEFAULT_HOST;        /* server host (configurable) */
+#ifdef UR_COLECO
+static char     g_name[UR_NAME_LEN + 1] = "COLECO";  /* player name for JOIN       */
+#else
 static char     g_name[UR_NAME_LEN + 1] = "ADAM";    /* player name for JOIN       */
+#endif
 static char     g_net_url[48];
 static uint16_t g_wins = 0;                          /* kept for appkey-blob parity */
 static bool     g_loaded = false;                    /* profile pulled from appkey? */
@@ -523,6 +537,16 @@ static bool     g_loaded = false;                    /* profile pulled from appk
 #define UR_LOBBY_CREATOR 0x0001u
 #define UR_LOBBY_APP     0x01
 #define UR_LOBBY_APPKEY  0x06
+
+/* Is there a FujiNet to talk to? On the ColecoVision the cartridge says so at
+ * once through its mailbox magic; without this check every call to a missing
+ * cart would spin until its timeout. The Adam has no cheap check (network_init
+ * fails gracefully on its own). */
+#ifdef UR_COLECO
+#define NET_CHECK(fail) do { if (!fuji_coleco_present()) fail; } while (0)
+#else
+#define NET_CHECK(fail) do { } while (0)
+#endif
 
 static char *url_append(char *d, const char *s) { while (*s) *d++ = *s++; return d; }
 
@@ -542,11 +566,13 @@ static void net_delay(void)
     for (i = 0; i < 4000u; i++) { /* spin */ }
 }
 
+#ifndef UR_COLECO
 static bool is_host_char(char c)
 {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
            (c >= '0' && c <= '9') || c == '.' || c == '-';
 }
+#endif
 
 /* ---- persistent profile + lobby handoff (FujiNet AppKey) ----------------- *
  * All of these talk to the FujiNet, so they are only ever called from the
@@ -559,6 +585,7 @@ static bool profile_load(void)
     uint16_t cnt = 0;
     unsigned char i, n;
 
+    NET_CHECK(return false);
     fuji_set_appkey_details(UR_CREATOR_ID, UR_APP_ID, DEFAULT);
     if (!fuji_read_appkey(UR_KEY_PROFILE, &cnt, buf) || cnt < UR_NAME_LEN + 2)
         return false;
@@ -587,6 +614,7 @@ static void profile_save(void)
 {
     uint8_t buf[UR_NAME_LEN + 3 + 32];
     unsigned char hl = 0, nl = 0, i;
+    NET_CHECK(return);
     while (g_name[nl] && nl < UR_NAME_LEN) nl++;
     for (i = 0; i < UR_NAME_LEN; i++)
         buf[i] = (i < nl) ? (uint8_t)g_name[i] : 0;
@@ -609,6 +637,7 @@ static bool lobby_host_from_appkey(void)
     unsigned char i, j, start = 0;
     bool found = false;
 
+    NET_CHECK(return false);
     fuji_set_appkey_details(UR_LOBBY_CREATOR, UR_LOBBY_APP, DEFAULT);
     if (!fuji_read_appkey(UR_LOBBY_APPKEY, &cnt, buf) || cnt == 0)
         return false;
@@ -627,6 +656,7 @@ static bool lobby_host_from_appkey(void)
     return true;
 }
 
+#ifndef UR_COLECO
 /* Blocking key read for text entry: unlike get_key() it does NOT filter to
  * printable, so it also returns RETURN (0x0D) and DELETE. Same settle debounce. */
 static unsigned char get_raw_key(void)
@@ -694,6 +724,74 @@ static void set_host(void)
     g_loaded = true;
     profile_save();
 }
+#else
+/* ColecoVision: no keyboard, so the name is dialled in one slot at a time.
+ * Stick up/down (or keypad 2/8) steps the letter, left/right (4/6) moves the
+ * slot, FIRE or # saves. Edge-triggered: one step per push. */
+static const char k_name_chars[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+#define K_NAME_N ((unsigned char)(sizeof k_name_chars - 1))
+
+static unsigned char name_idx(char c)
+{
+    unsigned char i;
+    for (i = 0; i < K_NAME_N; i++)
+        if (k_name_chars[i] == c) return i;
+    return 0;
+}
+
+static void set_name(void)
+{
+    char tmp[UR_NAME_LEN + 1];
+    unsigned char k = 0, i, kp, lo, held = 1, ix;
+    unsigned int r;
+
+    for (i = 0; i < UR_NAME_LEN; i++) tmp[i] = ' ';
+    for (i = 0; i < UR_NAME_LEN && g_name[i]; i++) tmp[i] = g_name[i];
+    tmp[UR_NAME_LEN] = 0;
+
+    hide_sprites();
+    textbackground(COL_BG); clrscr();
+    textcolor(COL_TITLE); gotoxy(TX,0); cputs("Set your name");
+    textcolor(COL_LABEL);
+    gotoxy(TX,2); cputs("Stick up/down (2/8): letter");
+    gotoxy(TX,3); cputs("Stick left/right (4/6): move");
+    gotoxy(TX,4); cputs("FIRE or #: save");
+
+    for (;;) {
+        textcolor(COL_TITLE);
+        gotoxy(TX,7); cputs("> "); cputs(tmp);
+        textcolor(COL_LABEL);
+        gotoxy(TX,8); cputs("  ");
+        for (i = 0; i < UR_NAME_LEN; i++) cputc(i == k ? '^' : ' ');
+
+        for (;;) {                                  /* wait for one fresh push */
+            r  = joystick(3);
+            kp = (unsigned char)(r >> 8);
+            lo = (unsigned char)(r & 0xFF);
+            if (held) {
+                if (!kp && !(lo & (MOVE_LEFT | MOVE_RIGHT | MOVE_UP | MOVE_DOWN | CV_FIRE)))
+                    held = 0;
+                continue;
+            }
+            if (kp || (lo & (MOVE_LEFT | MOVE_RIGHT | MOVE_UP | MOVE_DOWN | CV_FIRE))) break;
+        }
+        held = 1;
+        if ((lo & CV_FIRE) || kp == '#') break;
+        ix = name_idx(tmp[k]);
+        if ((lo & MOVE_UP) || kp == '2')        tmp[k] = k_name_chars[(unsigned char)((ix + 1) % K_NAME_N)];
+        else if ((lo & MOVE_DOWN) || kp == '8') tmp[k] = k_name_chars[(unsigned char)((ix + K_NAME_N - 1) % K_NAME_N)];
+        else if (((lo & MOVE_LEFT) || kp == '4') && k > 0)                k--;
+        else if (((lo & MOVE_RIGHT) || kp == '6') && k < UR_NAME_LEN - 1) k++;
+    }
+
+    i = UR_NAME_LEN;
+    while (i > 0 && tmp[i - 1] == ' ') i--;          /* trim trailing spaces */
+    tmp[i] = 0;
+    if (i) for (k = 0; k <= i; k++) g_name[k] = tmp[k];
+    g_loaded = true;
+    profile_save();
+}
+#endif
 
 /* Wait for the next STATE snapshot. 1 = got one, 0 = disconnected/error. */
 static int8_t read_state(ur_snapshot *snap)
@@ -736,6 +834,13 @@ static void online_game(void)
     textcolor(COL_TITLE); gotoxy(TX,0); cputs("The Royal Game of Ur");
     textcolor(COL_LABEL);
 
+#ifdef UR_COLECO
+    if (!fuji_coleco_present()) {
+        gotoxy(TX,3); cputs("No FujiNet cartridge found.");
+        gotoxy(TX,5); cputs("Key...");
+        get_key(); return;
+    }
+#endif
     if (network_init() != FN_ERR_OK) {
         gotoxy(TX,3); cputs("No FujiNet found. Key...");
         get_key(); return;
@@ -880,7 +985,16 @@ int main(void)
         clrscr();
         textcolor(COL_TITLE); gotoxy(TX,0);  cputs("The Royal Game of Ur");
         textcolor(COL_LABEL); gotoxy(TX,1);  cputs("Ur - Mesopotamia - c.2600 BCE");
-#ifdef UR_COLECO
+#if defined(UR_COLECO) && defined(UR_NET)
+        gotoxy(TX,2);  cputs("ColecoVision + FujiNet");
+        gotoxy(TX,5);  cputs("1) Two players");
+        gotoxy(TX,6);  cputs("2) One player vs computer");
+        gotoxy(TX,7);  cputs("3) Online (FujiNet)");
+        gotoxy(TX,8);  cputs("4) Set name");
+        gotoxy(TX,10); cputs("Keypad 1-4 picks; FIRE rolls.");
+        textcolor(COL_LABEL); gotoxy(TX,11); cprintf("name:%s", g_name);
+        textcolor(COL_TITLE); gotoxy(TX,13); cputs("Select (1-4):");
+#elif defined(UR_COLECO)
         gotoxy(TX,2);  cputs("ColecoVision");
         gotoxy(TX,5);  cputs("1) Two players");
         gotoxy(TX,6);  cputs("2) One player vs computer");
@@ -906,10 +1020,12 @@ int main(void)
         /* Read the menu choice (get_key waits for one fresh press and folds it
          * + its timing into the RNG seed; the RNG is seeded at the first roll). */
         key = get_key();
-#ifndef UR_COLECO
+#ifdef UR_NET
         if (key == '3') { online_game(); continue; }   /* cross-platform online */
         if (key == '4') { set_name();    continue; }
+#ifndef UR_COLECO
         if (key == '5') { set_host();    continue; }
+#endif
 #endif
         if (key != '1' && key != '2')
             continue;

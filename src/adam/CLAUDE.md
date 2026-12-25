@@ -19,7 +19,8 @@
 > token cells + SN76489 sound, with `-DUR_COLECO` stripping the EOS keyboard /
 > AdamNet / FujiNet (the CV has none) and switching input to the **controller**
 > (z88dk `joystick()`/`coleco_joypad`: keypad digits pick menu/move numbers, FIRE
-> rolls). Local play only; fits the CV's **1 KB RAM**. See **ColecoVision** below.
+> rolls). Local play; fits the CV's **1 KB RAM**. `make coleco ONLINE=1` adds
+> FujiNet for the FujiNet ColecoVision cartridge. See **ColecoVision** below.
 
 ## Title splash (`-DUR_TMS_TITLE`, Adam + ColecoVision)
 
@@ -222,6 +223,35 @@ subsystems differ. The `make coleco` target (in `makefiles/adam.mk`) builds with
 - **Run:** `mame coleco -cart build/coleco/ur.rom` (or a real ColecoVision). Boots
   **instantly** (a cartridge — no ~60 s data-pack load like the Adam). Verified in
   MAME: menu + keypad selection + the carved board + a vs-AI turn.
+
+### ColecoVision online (`make coleco ONLINE=1` → `build/coleco/ur-fujinet.rom`)
+
+The FujiNet ColecoVision cartridge (in development, Dec 2026) gets the Adam's
+online code: `-DUR_COLECO_NET` defines `UR_NET`, which switches the online block
+back on for the cartridge build. The menu is 1/2 local, **3) Online**, **4) Set
+name**; same `N:TCP` protocol, profile appkey and lobby handoff as the Adam.
+
+- **Library:** fujinet-lib **5.1.1** `coleco` target (the first release with it;
+  the Adam stays on `FNLIB_VERSION`). Its release zip leaves out
+  `fujinet-coleco.h`, so `main.c` declares `fuji_coleco_present()` itself.
+- **The cart's memory rule:** it repaints `$F800-$FFFF` as its mailbox (reply
+  at `$F800`, status/magic at `$FC00`, hotspot pages `$FD00-$FFFF`). No code or
+  data may land there and the NMI handler must never read it.
+  `tools/coleco-size-check.sh` fails the build if the image reaches `$F800`
+  (it ends near `$EE76` today, ~2.4 KB spare). z88dk's NMI handler and vectors
+  are in low ROM / RAM, so they are fine.
+- **Presence:** `NET_CHECK()` / `fuji_coleco_present()` (the mailbox magic
+  "FN" + protocol version), checked before every FujiNet call so a cart-less
+  console says "No FujiNet cartridge found." at once instead of timing out.
+- **Name entry** has no keyboard: dial each slot with the stick up/down (or keypad
+  2/8), move with left/right (4/6), FIRE or `#` saves. No server-host entry: it
+  uses the saved, lobby-chosen or default host.
+- **RAM:** BSS + data end at `$7292`, leaving ~360 bytes of stack below `$7400`.
+- **Tested** in MAME without a FujiNet: menu, name entry + save, the no-cart
+  message, local games. **Not tested online** (no emulator runs the cart).
+- **MAME driving tip:** the `coleco` driver has two fields named `P1 Up` /
+  `P1 Button 1` (standard controller and Super Action); a Lua script must pick the
+  one in the `:STD_JOY1` port or stick and FIRE presses do nothing.
 
 *(The Adam build also offers the controller as an alternative to the keyboard —
 see **Controller input on the Adam** above. The same `joystick(3)` read drives

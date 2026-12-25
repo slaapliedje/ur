@@ -16,8 +16,8 @@ FujiNet**.
 4. **Apple II** — fourth target. *(6502)*
 
 …plus a **ColecoVision** build (`make coleco`) that falls out of the Adam layer for
-free — same Z80 / TMS9928A / SN76489 core, controller (keypad + FIRE) input, no
-FujiNet. See [`src/adam/CLAUDE.md`](src/adam/CLAUDE.md).
+free — same Z80 / TMS9928A / SN76489 core, controller (keypad + FIRE) input; `make
+coleco ONLINE=1` adds FujiNet for the FujiNet ColecoVision cartridge. See [`src/adam/CLAUDE.md`](src/adam/CLAUDE.md).
 
 …and a family of **console / handheld ports** that reuse the shared core and the
 horizontal *Standard-of-Ur* look, all **local-only** (these machines have no FujiNet,

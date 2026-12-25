@@ -266,8 +266,10 @@ from the FujiNet 2026 year-in-review and FutureVision stock notes (18–19 Dec
       ONLINE=1` → `ur-fujinet.a52` with the A8's online code, a stick/keypad
       name entry and a cart-presence check; passes fujinet-lib's romstamp.
       Still to do: test against a real FujiNet 5200 cart or FujiNet Go 5200.
-- [ ] **ColecoVision** — cart in development (board hw#69); lib ✓ (`coleco`).
-      Shares the Adam layer, which already has online play.
+- [~] **ColecoVision** — cart in development (board hw#69); lib ✓ (`coleco`).
+      Built: `make coleco ONLINE=1` → `ur-fujinet.rom` with the Adam's online
+      code, a stick/keypad name entry and a cart-presence check; the image stays
+      below the cart's `$F800` mailbox. Still to do: test on a real FujiNet cart.
 - [ ] **NES** — cart in development (hw#48); lib ✓ (`nes`). Needs a menu path
       and the lobby UI in the NES tile layer; ROM space is tight (NROM).
 - [ ] **Sega Master System** — cart in development (hw#52); no lib target yet.

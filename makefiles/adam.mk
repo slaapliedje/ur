@@ -63,7 +63,7 @@ $(ADAM_OUT):
 # ---- ColecoVision cartridge -------------------------------------------------
 # Same Z80 / TMS9928A / SN76489 core as the Adam, so the carved board, token
 # sprites, and SN76489 sound are shared (src/adam/*.c). But the ColecoVision has
-# NO keyboard, NO AdamNet, and NO FujiNet, so -DUR_COLECO strips the EOS/online
+# NO keyboard and NO AdamNet, so -DUR_COLECO strips the EOS/online
 # paths and switches input to the controller (coleco_joypad: keypad digits + the
 # FIRE button), and we link neither eos.lib nor fujinet-adam.lib. +coleco (no
 # adam subtype) + -create-app packages a cartridge .rom.
@@ -71,10 +71,36 @@ COLECO_OUT     := $(BUILD_DIR)/coleco
 COLECO_FLAGS   := +coleco -DUR_COLECO $(TMS_TITLE) -I$(SRC_DIR)/adam $(COMMON_INC)
 COLECO_SOURCES := $(COMMON_SOURCES) $(UR_GAME_SRC) $(wildcard $(SRC_DIR)/adam/*.c)
 
+# ONLINE=1 adds FujiNet through the FujiNet ColecoVision cartridge (a mailbox
+# at $F800-$FFFF inside the cartridge window), using fujinet-lib's coleco target,
+# first released in 5.1.1 (the Adam stays on $(FNLIB_VERSION)). The cart's rule:
+# no code or data may land in $F800-$FFFF, so the build checks the image ends
+# below $F800. Output: ur-fujinet.rom (the plain ur.rom is unchanged).
+COLECO_FNLIB_VERSION ?= 5.1.1
+COLECO_FNLIB_DIR := $(LIB_DIR)/fujinet-lib/coleco
+COLECO_FNLIB     := $(COLECO_FNLIB_DIR)/fujinet-coleco-$(COLECO_FNLIB_VERSION).lib
+COLECO_FNLIB_URL := https://github.com/FujiNetWIFI/fujinet-lib/releases/download/v$(COLECO_FNLIB_VERSION)/fujinet-lib-coleco-$(COLECO_FNLIB_VERSION).zip
+COLECO_NET_MAX   := 30720
+
 .PHONY: coleco
+ifeq ($(ONLINE),1)
+coleco: $(COLECO_FNLIB) | $(COLECO_OUT) ## Build the ColecoVision cartridge (ONLINE=1: + FujiNet cart)
+	$(ZCC) $(COLECO_FLAGS) -DUR_COLECO_NET -I$(COLECO_FNLIB_DIR) $(COLECO_SOURCES) $(NET_SOURCES) \
+		-o $(COLECO_OUT)/ur-fujinet -L$(COLECO_FNLIB_DIR) \
+		-lfujinet-coleco-$(COLECO_FNLIB_VERSION).lib -m -create-app
+	@sh tools/coleco-size-check.sh $(COLECO_OUT)/ur-fujinet $(COLECO_NET_MAX)
+	@echo "[coleco] built $(COLECO_OUT)/ur-fujinet.rom — needs the FujiNet ColecoVision cartridge"
+else
 coleco: | $(COLECO_OUT) ## Build the ColecoVision cartridge (z88dk; joystick, no FujiNet)
 	$(ZCC) $(COLECO_FLAGS) $(COLECO_SOURCES) -o $(COLECO_OUT)/ur -create-app
 	@echo "[coleco] built $(COLECO_OUT)/ur.rom — cartridge; run in MAME (coleco) / real ColecoVision"
+endif
+
+$(COLECO_FNLIB):
+	@mkdir -p $(COLECO_FNLIB_DIR)
+	curl -fsSL $(COLECO_FNLIB_URL) -o $(COLECO_FNLIB_DIR)/fujinet-lib.zip
+	cd $(COLECO_FNLIB_DIR) && unzip -o -q fujinet-lib.zip
+	@test -f $(COLECO_FNLIB) || { echo "ERROR: $(COLECO_FNLIB) missing after unzip"; exit 1; }
 
 $(COLECO_OUT):
 	mkdir -p $@
