@@ -27,11 +27,14 @@
 > `main.c`: `UR_ADAM` (neither flag), `UR_COLECO`, `UR_MSX`; `UR_NET` = online
 > compiled in. See [`src/msx/CLAUDE.md`](../msx/CLAUDE.md).
 >
-> **Title splash timing:** it pauses ~1 s (`adam_music_note(MUSIC_REST, 4)`)
-> before the hymn becomes skippable. It used to call `settle()` three times,
-> which kept it deaf to input for ~25 s: `settle()` takes several seconds a call
-> under sccz80, far more than its 0.4 s comment says. `settle()` is still the
-> Adam's keyboard debounce; that may be worth re-measuring on the Adam.
+> **Timing:** busy-waits use the calibrated ~10 ms music delay (`adam_delay()`
+> in `sound.c`), not bare spin loops. The old `settle()` (2 x 60000 volatile
+> stores) took **~7.3 s a call** under sccz80, measured in MAME, not the ~0.4 s
+> its comment claimed: every Adam keyboard press froze the game that long, and
+> the title splash ignored input for ~25 s. `settle()` is now `adam_delay(40)`
+> (~0.4 s) and the splash pauses `adam_delay(100)` (~1 s). The hymn polls its
+> skip test every ~40 ms *during* each note (`adam_music_note_until()`), so a
+> quick tap ends it.
 
 ## Title splash (`-DUR_TMS_TITLE`, Adam + ColecoVision)
 
@@ -149,9 +152,9 @@ on the AdamNet bus, via tschak909's **eoslib** (already linked for `eos.lib`):
   returns the next key otherwise. In **MAME** it is *level-triggered*: it keeps
   returning the same code for as long as the key is physically held, and the game
   loop runs far faster than a keypress — so a single press will satisfy several
-  reads and blow through prompts unless debounced. (`main.c` adds a short busy-wait
-  `settle()` after each read; real Adam hardware queues one code per press, so the
-  settle is effectively a no-op there.)
+  reads and blow through prompts unless debounced. (`main.c` waits ~0.4 s,
+  `settle()`, after each read; real Adam hardware queues one code per press, so
+  there it only costs the wait.)
 - `eos_keyboard_status()` returns a constant `0x80` in MAME — **not** a usable
   key-pending flag.
 - `eos_start_read_keyboard()` / `eos_end_read_keyboard()` are a *non-blocking*

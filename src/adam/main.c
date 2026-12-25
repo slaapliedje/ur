@@ -114,25 +114,20 @@ extern unsigned char eos_read_keyboard(void);       /* blocking read (text entry
 extern unsigned char eos_start_read_keyboard(void); /* kick off a background read      */
 #endif
 
-/* Busy-wait ~0.4s on a 3.58MHz Z80 so a tap releases before the next read
- * (debounce). In MAME the EOS keyboard read is level-triggered -- it returns
- * the key for as long as it is held -- and the game loop is far faster than a
- * keypress, so without this a single press would satisfy several reads and blow
- * through prompts. ~2 passes measured ~0.4s in MAME: longer than a normal tap,
- * short enough to stay responsive. Real Adam hardware queues one keycode per
- * press, so this is a no-op there. A volatile sink keeps the loop from being
- * optimized away. (No usable free-running timer here.) */
-#define SETTLE_PASSES 2u
+/* Wait ~0.4 s so a keyboard tap releases before the next read (debounce). In
+ * MAME the EOS keyboard read is level-triggered -- it returns the key for as long
+ * as it is held -- and the game loop is far faster than a keypress, so without
+ * this one press would satisfy several reads and blow through prompts. Real Adam
+ * hardware queues one keycode per press, so there it only costs the wait.
+ * Timed with the calibrated music delay (~10 ms units): the old bare 2 x 60000
+ * spin loop took ~7.3 s a call under sccz80 (measured in MAME), not ~0.4 s. */
+#define SETTLE_UNITS 40u
 
-static volatile uint16_t g_sink;
 static uint16_t g_seed = 0xACE1u;   /* RNG entropy accumulator (folded from input) */
 
 static void settle(void)
 {
-    uint16_t i, j;
-    for (j = 0; j < SETTLE_PASSES; j++)
-        for (i = 0; i < 60000u; i++)
-            g_sink = i;                     /* volatile store: not optimizable */
+    adam_delay(SETTLE_UNITS);
 }
 
 /* Wait for a printable keypress, debounce it, and return it. Non-printable
@@ -223,24 +218,28 @@ static unsigned char get_key(void)
  * the player can go straight to the menu. Drives SN76489 channel 0 (sfx-free on
  * the menu). Shared by the Adam and ColecoVision builds. */
 static bool g_played_music = false;
+/* Skip test for the hymn, polled during every note (~every 40 ms), so even a
+ * quick tap ends it. */
+static unsigned char hymn_skip(void)
+{
+    unsigned int r = PAD_READ();
+    if ((r >> 8) || (r & CV_FIRE)) return 1;         /* controller skip */
+#ifndef UR_COLECO
+    if (kbd_poll() >= 0x20) return 1;                /* keyboard skip (Adam/MSX) */
+#endif
+    return 0;
+}
 static void play_hymn(void)
 {
     uint16_t i;
-    unsigned int r;
     if (g_played_music) return;       /* only on the first menu (not every return) */
     g_played_music = true;
     snd_silence();                     /* kill any boot-state PSG drone on other channels */
 #ifndef UR_COLECO
     eos_start_read_keyboard();         /* begin a background keyboard read (skip) */
 #endif
-    for (i = 0; i < ur_hymn_len; i++) {
-        r = PAD_READ();
-        if ((r >> 8) || (r & CV_FIRE)) break;        /* controller skip */
-#ifndef UR_COLECO
-        if (kbd_poll() >= 0x20) break;               /* keyboard skip (Adam) */
-#endif
-        adam_music_note(ur_hymn[i].note, ur_hymn[i].dur);
-    }
+    for (i = 0; i < ur_hymn_len; i++)
+        if (adam_music_note_until(ur_hymn[i].note, ur_hymn[i].dur, hymn_skip)) break;
     snd_silence();
 }
 
@@ -1014,16 +1013,14 @@ static void title_splash(void)
     bordercolor(BLACK);
     unpack_vram(title_pat, TITLE_PAT_LEN, 0x0000);   /* pattern generator */
     unpack_vram(title_col, TITLE_COL_LEN, 0x2000);   /* colour table      */
-    /* Always seen a moment (~1 s), timed with the music delay: settle() is far
-     * longer than its comment says (several seconds a call under sccz80), and
-     * three of them kept the splash deaf to input for ~25 s. */
-    adam_music_note(MUSIC_REST, 4);
+    /* Always seen a moment (~1 s) before the hymn becomes skippable. */
+    adam_delay(100u);
 #ifndef UR_COLECO
     /* Drain a key the keyboard may still hold from boot (EOS on the Adam, the
      * BIOS buffer on the MSX): it would skip the hymn, and the splash with it,
      * the instant play_hymn polls the keyboard. */
     eos_start_read_keyboard();
-    adam_music_note(MUSIC_REST, 1);
+    adam_delay(28u);
     (void)kbd_poll();
 #endif
     play_hymn();                                      /* once; skippable   */

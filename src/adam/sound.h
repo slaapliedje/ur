@@ -21,5 +21,11 @@ void snd_silence(void);                       /* all channels off       */
 
 /* Play one Hurrian-Hymn note (MIDI number, or MUSIC_REST) for `eighths` ticks. */
 void adam_music_note(unsigned char midi, unsigned char eighths);
+/* The same, but polls `stop` every ~40 ms during the note and cuts it short,
+ * returning 1, once `stop` returns nonzero (the skippable title hymn). */
+unsigned char adam_music_note_until(unsigned char midi, unsigned char eighths,
+                                    unsigned char (*stop)(void));
+/* Busy-wait `units` x ~10 ms, using the calibrated music timing. */
+void adam_delay(unsigned int units);
 
 #endif /* UR_ADAM_SOUND_H */

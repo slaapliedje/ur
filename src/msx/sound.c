@@ -135,13 +135,38 @@ static void mdelay(unsigned int units)
 
 #define MSX_MUS_EIGHTH 28u
 
+/* Wait `units` x ~10 ms. If `stop` is given it is polled every ~40 ms and the
+ * wait ends early (returning 1) as soon as it returns nonzero. */
+static unsigned char mdelay_until(unsigned int units, unsigned char (*stop)(void))
+{
+    unsigned int k = 0;
+    while (units) {
+        mdelay(1u);
+        units--;
+        if (stop && ++k == 4u) { k = 0; if (stop()) return 1; }
+    }
+    return 0;
+}
+
+/* Public ~10 ms-unit delay (see sound.h): the calibrated music timing. */
+void adam_delay(unsigned int units) { mdelay(units); }
+
 /* Same entry point the Adam layer calls (see src/adam/sound.h). */
-void adam_music_note(unsigned char midi, unsigned char eighths)
+unsigned char adam_music_note_until(unsigned char midi, unsigned char eighths,
+                                    unsigned char (*stop)(void))
 {
     unsigned int units = (unsigned int)eighths * MSX_MUS_EIGHTH;
-    if (midi == MUSIC_REST) { snd_silence(); mdelay(units); return; }
+    unsigned char hit;
+    if (midi == MUSIC_REST) { snd_silence(); return mdelay_until(units, stop); }
     ay_tone(hymn_ay[midi - music_note_lo], 12);
-    mdelay(units - 6u);
+    hit = mdelay_until(units - 6u, stop);
     ay(8, 0);
+    if (hit) return 1;
     mdelay(6u);
+    return 0;
+}
+
+void adam_music_note(unsigned char midi, unsigned char eighths)
+{
+    adam_music_note_until(midi, eighths, 0);
 }

@@ -131,15 +131,40 @@ static void mdelay(unsigned int units)
 /* ~10ms music units per eighth-note -> ~280ms eighth (~110bpm). */
 #define ADAM_MUS_EIGHTH 28u
 
+/* Wait `units` x ~10 ms. If `stop` is given it is polled every ~40 ms and the
+ * wait ends early (returning 1) as soon as it returns nonzero. */
+static unsigned char mdelay_until(unsigned int units, unsigned char (*stop)(void))
+{
+    unsigned int k = 0;
+    while (units) {
+        mdelay(1u);
+        units--;
+        if (stop && ++k == 4u) { k = 0; if (stop()) return 1; }
+    }
+    return 0;
+}
+
+/* Public ~10 ms-unit delay (see sound.h): the calibrated music timing. */
+void adam_delay(unsigned int units) { mdelay(units); }
+
 /* Play one melody note (MIDI number, or MUSIC_REST) for `eighths` eighth-note
  * ticks (1/2/4) on tone channel 0, with a short note-off gap so repeated pitches
  * articulate. The melody loop + the input poll live in main.c. */
-void adam_music_note(unsigned char midi, unsigned char eighths)
+unsigned char adam_music_note_until(unsigned char midi, unsigned char eighths,
+                                    unsigned char (*stop)(void))
 {
     unsigned int units = (unsigned int)eighths * ADAM_MUS_EIGHTH;
-    if (midi == MUSIC_REST) { snd_silence(); mdelay(units); return; }
+    unsigned char hit;
+    if (midi == MUSIC_REST) { snd_silence(); return mdelay_until(units, stop); }
     sn_tone(0, hymn_sn[midi - music_note_lo], 3);    /* tone on, mid volume */
-    mdelay(units - 6u);
+    hit = mdelay_until(units - 6u, stop);
     sn_tone(0, hymn_sn[midi - music_note_lo], 15);   /* tone off (articulation) */
+    if (hit) return 1;
     mdelay(6u);
+    return 0;
+}
+
+void adam_music_note(unsigned char midi, unsigned char eighths)
+{
+    adam_music_note_until(midi, eighths, 0);
 }
