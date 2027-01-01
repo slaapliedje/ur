@@ -67,6 +67,11 @@ this palette in `server/web.go`).
 
 ## Cover & screenshots
 
+> **v0.2.0 refresh:** `32`–`54` in [`screenshots/`](screenshots/) show the new
+> title pictures and boards on every port (captions at the end of
+> `captions.txt`). They supersede most of `01`–`31` (old text titles and
+> boards). Devlog #6 is [`devlog-06.html`](devlog-06.html).
+
 A ready-to-upload **press kit is staged in
 [`screenshots/`](screenshots/)** (`01`–`09`, with `captions.txt`):
 Master System (showpiece), Apple II double-hi-res + lo-res, Game Boy Color,

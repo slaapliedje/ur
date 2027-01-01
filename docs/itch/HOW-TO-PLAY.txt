@@ -22,6 +22,7 @@ load it in that machine's emulator, and play.
   ur-apple2-online-*.po  Apple IIe FujiNet build (online play, lo-res; needs FujiNet)
   ur-adam-*.ddp       Coleco Adam                   - MAME (adam)
   ur-coleco-*.rom     ColecoVision                  - MAME (coleco), real cart
+  ur-msx-*.rom        MSX1 (16 KB RAM or more)      - openMSX, MAME (e.g. hb75p), flash cart
   ur-sms-*.sms        Sega Master System            - MAME, Emulicious, Kega Fusion
   ur-gamegear-*.gg    Sega Game Gear                - MAME, Emulicious
   ur-gb-*.gb          Game Boy / Game Boy Color     - any GB emulator (colour on GBC)
@@ -75,6 +76,10 @@ Atari 5200: use the controller KEYPAD numbers (same as above).
 
 Coleco Adam / ColecoVision: controller KEYPAD to choose, FIRE to
   roll / confirm (the Adam also accepts its keyboard).
+
+MSX: number keys pick menu items and moves; SPACE or RETURN rolls
+  and confirms; the cursor keys step through the move list. A
+  joystick in port 1 works too (FIRE rolls / confirms).
 
 Consoles & handhelds (Master System, Game Gear, Game Boy, NES,
 Mega Drive / Genesis):

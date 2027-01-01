@@ -1,0 +1,103 @@
+<!--
+  itch.io DEVLOG post #6 for "The Royal Game of Ur".
+  HOW TO USE: project dashboard -> Devlog -> Create new post. Suggested title:
+    "v0.2.0 - A new coat of paint on every machine, and the MSX joins"
+  In the post body click "</>" (HTML) and paste everything below this comment.
+  Replace each [ add screenshot: <file> ] line with that image via the editor's
+  image button — the files are staged in docs/itch/screenshots/ in the repo.
+-->
+
+<p>v0.2.0 is the biggest visual update since launch. Every machine now opens on
+a proper <strong>title picture</strong> &mdash; the Great Ziggurat of Ur at
+dusk, with a gold &ldquo;THE ROYAL GAME OF UR&rdquo; logo &mdash; and most of
+them got a <strong>new, bigger game board</strong> too. And there's a
+seventeenth machine: <strong>the MSX</strong>.</p>
+
+<p><em>[ add screenshot: 32-sms-title.png ]</em></p>
+
+<h2>A title screen for every machine</h2>
+<p>Until now most ports opened on a text menu. The new title art was drawn
+with <strong>PixelLab</strong>, an AI pixel-art tool, but never as one picture
+squashed onto every machine. Each one was generated for that machine's screen
+size and colour rules, then run through a small converter written for that
+hardware:</p>
+<ul>
+<li><strong>Master System, Game Gear, Mega Drive:</strong> full-colour
+pictures made of tiles. The Master System's picture lives in its own ROM bank,
+so the cartridge grew from 32 to 64&nbsp;KB.</li>
+<li><strong>NES:</strong> four palettes of three colours, each covering a
+16&times;16 block &mdash; the tightest limits of any port.</li>
+<li><strong>Game Boy:</strong> one cartridge, two looks &mdash; full colour on
+a Game Boy Color, four greys on the original.</li>
+<li><strong>C64, ColecoVision / Adam, MSX:</strong> a splash picture that
+plays while the Hurrian Hymn does, drawn in the machine's fixed 15 or 16
+colours. A tap of FIRE or a key skips it.</li>
+<li><strong>Apple&nbsp;II:</strong> a double-hi-res picture shown by a little
+loader before the game starts, as many Apple games did.</li>
+<li><strong>Atari ST, Amiga, MS-DOS:</strong> one shared picture, reduced to
+16 colours for the ST and Amiga and kept richer on the TT, Falcon and VGA.</li>
+</ul>
+<p>The logo letters come from a font PixelLab made, placed one letter at a
+time. (The first attempt asked the AI to paint the words straight into the
+picture. It spelled &ldquo;UR&rdquo; as &ldquo;ZIZZEA&rdquo;. Lesson learned.)</p>
+
+<p><em>[ add screenshot: 40-nes-title.png ]</em></p>
+<p><em>[ add screenshot: 49-c64-title.png ]</em></p>
+<p><em>[ add screenshot: 36-gbc-title.png ]</em></p>
+
+<h2>Bigger, clearer boards</h2>
+<p>Several ports had boards that were tiny, or hard to read, or (in the C64's
+case) quietly broken. Now:</p>
+<ul>
+<li><strong>Commodore 64:</strong> the program had outgrown the memory set
+aside for its custom graphics, so the board had fallen back to plain letters.
+It moved to the top of memory and is now a full-width carved board.</li>
+<li><strong>Atari 8-bit and 5200:</strong> twice as wide, with its own
+character set so the text around it stays clean.</li>
+<li><strong>NES:</strong> from a third of the screen to the full width, with
+every legal landing square lit green.</li>
+<li><strong>ColecoVision / Adam</strong> and <strong>Apple&nbsp;II</strong>
+(both lo-res and double-hi-res): bigger squares on black, with proper
+rosettes, eyes and studs.</li>
+<li><strong>Master System, Game Gear, Mega Drive:</strong> the board now sits
+on a slab of <strong>sandstone</strong>, with the text kept readable on top of
+it.</li>
+</ul>
+<p>Every port now shares one look: lapis-blue squares, gold rosettes and
+eyes, white studs, and white and black pieces.</p>
+
+<p><em>[ add screenshot: 50-c64-board.png ]</em></p>
+<p><em>[ add screenshot: 51-atari-8bit-board.png ]</em></p>
+<p><em>[ add screenshot: 39-genesis-board.png ]</em></p>
+
+<h2>Machine number seventeen: the MSX</h2>
+<p>The MSX turned out to be a near cousin of the ColecoVision: the same Z80
+processor and the same family of video chip. So it shares the Adam and
+ColecoVision code &mdash; board, title picture and all &mdash; and only needed
+new sound code for its AY-3-8910 chip and support for its keyboard and
+joystick. It's a 32&nbsp;KB cartridge for any MSX1 with 16&nbsp;KB of RAM,
+tested in MAME on a Sony HB-75P.</p>
+
+<p><em>[ add screenshot: 44-msx-title.png ]</em></p>
+<p><em>[ add screenshot: 45-msx-board.png ]</em></p>
+
+<h2>Also in v0.2.0</h2>
+<ul>
+<li><strong>Adam keyboard fix.</strong> A &ldquo;short&rdquo; pause after each
+keypress, meant to stop one press counting twice, was measured at
+<strong>7.3 seconds</strong>. It's now the 0.4&nbsp;s it was always meant to
+be.</li>
+<li><strong>The title music skips on a quick tap</strong> on the Adam,
+ColecoVision and MSX. Before, a tap could fall between checks and be
+missed.</li>
+<li><strong>More FujiNet on the way.</strong> FujiNet cartridges are coming
+for the Atari 5200, ColecoVision, NES and MSX, and online builds of Ur for all
+four are already written. They'll ship once they've been tested on real
+hardware &mdash; if you have one of those cartridges, I'd love to hear from
+you.</li>
+</ul>
+
+<p>Seventeen machines, four CPU families, one 4,600-year-old board game. Thank
+you to everyone who has downloaded it &mdash; and to whoever paid for it:
+you made my week. As ever it's free, it's GPL, and the source is on
+<a href="https://github.com/slaapliedje/ur">GitHub</a>.</p>

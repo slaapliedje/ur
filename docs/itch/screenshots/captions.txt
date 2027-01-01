@@ -43,3 +43,31 @@ mirrors the ColecoVision board above.
 29-dos-lobby.png              - DOS lobby menu: Online, name, host, leaderboard - the fifth FujiNet platform
 30-dos-online-wait.png        - DOS online under FreeDOS + FUJINET.SYS: joined the live server, AI countdown
 31-dos-online-game.png        - A server-authoritative game ON DOS: server's roll, green destination highlight
+
+v0.2.0 set (PixelLab title pictures + the new boards; pairs with devlog-06.html):
+32-sms-title.png              - Master System title: the ziggurat at dusk, gold logo, menu on the sky
+33-sms-board.png              - Master System: the board on its sandstone slab
+34-game-gear-title.png        - Game Gear title: its own 160x144 picture, logo beside the big UR
+35-game-gear-board.png        - Game Gear: sandstone slab, green landing squares
+36-gbc-title.png              - Game Boy Color title (the same cart shows greys on an original Game Boy)
+37-gbc-board.png              - Game Boy Color board
+38-genesis-title.png          - Mega Drive / Genesis title
+39-genesis-board.png          - Mega Drive / Genesis: sandstone under the whole play area
+40-nes-title.png              - NES title, drawn within the NES's palette rules
+41-nes-board.png              - NES: the new full-width board with lit landing squares
+42-colecovision-title.png     - ColecoVision title splash (the Adam shows the same)
+43-colecovision-board.png     - ColecoVision: bigger carved board on black
+44-msx-title.png              - MSX title splash - new platform in v0.2.0
+45-msx-board.png              - MSX board
+46-apple2-title.png           - Apple IIe double-hi-res title splash (emulator colours; warmer on a real screen)
+47-apple2-dhgr-board.png      - Apple IIe double-hi-res board
+48-apple2-lores-board.png     - Apple IIe lo-res board
+49-c64-title.png              - Commodore 64 multicolour title splash
+50-c64-board.png              - Commodore 64: the new full-width carved board
+51-atari-8bit-board.png       - Atari 8-bit: the board, twice as wide, in its own character set
+52-atari-5200-board.png       - Atari 5200: same board, white vs black pieces
+53-atari-ste-title.png        - Atari STe title picture (the ST, Amiga and DOS share this scene)
+54-atari-st-board.png         - Atari ST board
+
+COVER (630x500) for v0.2.0: crop 32-sms-title.png or 38-genesis-title.png -
+the ziggurat + gold logo reads well as a thumbnail.
