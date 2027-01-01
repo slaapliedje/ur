@@ -29,6 +29,7 @@ $BUILD/apple2/ur-online.system|ur-apple2-online-$VERSION.system|Apple IIe (FujiN
 $BUILD/apple2/ur-online.po|ur-apple2-online-$VERSION.po|Apple IIe (FujiNet online, lo-res) — ProDOS disk image; needs FujiNet
 $BUILD/adam/ur.ddp|ur-adam-$VERSION.ddp|Coleco Adam — MAME adam (digital data pack)
 $BUILD/coleco/ur.rom|ur-coleco-$VERSION.rom|ColecoVision — MAME coleco or real hardware (cartridge)
+$BUILD/msx/ur.rom|ur-msx-$VERSION.rom|MSX1 (16 KB+) — 32 KB cartridge; openMSX, MAME (e.g. hb75p -cart1) or a flash cart
 $BUILD/sms/ur.sms|ur-sms-$VERSION.sms|Sega Master System — MAME sms / Emulicious
 $BUILD/sms/ur-gg.gg|ur-gamegear-$VERSION.gg|Sega Game Gear — MAME gamegear
 $BUILD/gb/ur.gb|ur-gb-$VERSION.gb|Game Boy / Game Boy Color — MAME gameboy (grey) or gbcolor (colour)

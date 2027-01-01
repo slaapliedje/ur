@@ -22,6 +22,7 @@ c64             ur-c64-
 apple2          ur-apple2-
 coleco-adam     ur-adam-
 colecovision    ur-coleco-
+msx             ur-msx-
 master-system   ur-sms-
 game-gear       ur-gamegear-
 game-boy        ur-gb-
